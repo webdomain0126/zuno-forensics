@@ -3,24 +3,28 @@
 //! The golden rule: the evidence file is only ever **read**, never changed.
 //!
 //! Commands:
-//!   zuno-forensics carve <evidence>   find and recover deleted photos
+//!   zuno-forensics carve <evidence> [--out <folder>]
+//!                                     find and recover deleted photos
 //!   zuno-forensics hash <evidence>    show the SHA-256 fingerprint of a file
 //!   zuno-forensics --version
 //!   zuno-forensics --help
 
 mod carve;
 mod fingerprint;
+mod recover;
 
-use std::fs::File;
 use std::path::Path;
 use std::process::ExitCode;
+use std::time::SystemTime;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 const HELP: &str = "Zuno Forensics: recover deleted photos from disk images
 
 Usage:
-  zuno-forensics carve <evidence>   find and recover deleted photos (JPEG, PNG)
+  zuno-forensics carve <evidence>   find and save deleted photos (JPEG, PNG)
+                                    into a new folder called 'recovered'
+      --out <folder>                save into another (new or empty) folder
   zuno-forensics hash <evidence>    show the SHA-256 fingerprint of a file
   zuno-forensics --version          show the version
   zuno-forensics --help             show this help
@@ -56,53 +60,69 @@ fn start(args: &[String]) -> Result<Vec<String>, String> {
                 format!("{} bytes", print.size),
             ])
         }
-        ["carve", file] => carve_command(file),
+        ["carve", file] => carve_command(file, "recovered"),
+        ["carve", file, "--out", out] | ["carve", "--out", out, file] => carve_command(file, out),
         ["hash" | "carve"] => Err(format!(
             "'{}' needs an evidence file, like: zuno-forensics {} disk.img",
             args[0], args[0]
         )),
-        [command, ..] if matches!(*command, "hash" | "carve") => Err(format!(
-            "'{command}' takes one evidence file, but got {}",
-            args.len() - 1
-        )),
+        ["carve", .., "--out"] => {
+            Err("'--out' needs a folder name, like: --out recovered".to_string())
+        }
+        ["hash", ..] => Err(format!("'hash' takes one file, but got {}", args.len() - 1)),
+        ["carve", ..] => {
+            Err("use: zuno-forensics carve <evidence> (or add --out <folder>)".to_string())
+        }
         [other, ..] => Err(format!(
             "unknown command '{other}'. Try: zuno-forensics --help"
         )),
     }
 }
 
-/// `zuno-forensics carve <evidence>`: the evidence's fingerprint, then a
-/// table of every photo found inside it.
-fn carve_command(file: &str) -> Result<Vec<String>, String> {
-    let print = fingerprint::of_file(Path::new(file))?;
-    let mut evidence = File::open(file).map_err(|e| format!("can't read '{file}': {e}"))?;
-    let found = carve::scan(&mut evidence).map_err(|e| format!("can't read '{file}': {e}"))?;
+/// `zuno-forensics carve <evidence> [--out <folder>]`: saves every photo
+/// found, with the reports, and shows a table of them.
+fn carve_command(file: &str, out: &str) -> Result<Vec<String>, String> {
+    let recovery = recover::recover(Path::new(file), Path::new(out), SystemTime::now())?;
 
     let mut lines = vec![
         format!("evidence: {file}"),
-        format!("size:     {} bytes", print.size),
-        format!("sha256:   {}", print.sha256),
+        format!("size:     {} bytes", recovery.evidence.size),
+        format!("sha256:   {}", recovery.evidence.sha256),
         String::new(),
     ];
-    if found.is_empty() {
+    if recovery.saved.is_empty() {
         lines.push("no photos found".to_string());
-        return Ok(lines);
-    }
-    lines.push(format!(
-        "{:>4}  {:<4}  {:>14}  {:>12}",
-        "#", "type", "offset", "size"
-    ));
-    for (i, f) in found.iter().enumerate() {
+    } else {
         lines.push(format!(
-            "{:>4}  {:<4}  {:>14}  {:>12}",
-            i + 1,
-            f.kind.name(),
-            f.offset,
-            f.size
+            "{:>4}  {:<4}  {:>14}  {:>12}  {}",
+            "#", "type", "offset", "size", "file"
         ));
+        for (i, s) in recovery.saved.iter().enumerate() {
+            lines.push(format!(
+                "{:>4}  {:<4}  {:>14}  {:>12}  {}",
+                i + 1,
+                s.found.kind.name(),
+                s.found.offset,
+                s.found.size,
+                s.file
+            ));
+        }
+        let word = if recovery.saved.len() == 1 {
+            "photo"
+        } else {
+            "photos"
+        };
+        lines.push(format!("found {} {word}", recovery.saved.len()));
     }
-    let word = if found.len() == 1 { "photo" } else { "photos" };
-    lines.push(format!("found {} {word}", found.len()));
+    lines.push(String::new());
+    lines.push(if recovery.unchanged {
+        "evidence unchanged: same fingerprint before and after".to_string()
+    } else {
+        "WARNING: the evidence's fingerprint changed during the scan".to_string()
+    });
+    lines.push(format!(
+        "saved to: {out} (with report.csv and evidence.txt)"
+    ));
     Ok(lines)
 }
 
@@ -131,7 +151,7 @@ mod tests {
         );
         assert_eq!(
             run(&["hash", "a", "b"]).unwrap_err(),
-            "'hash' takes one evidence file, but got 2"
+            "'hash' takes one file, but got 2"
         );
         assert_eq!(
             run(&["scan"]).unwrap_err(),
@@ -162,9 +182,8 @@ mod tests {
     }
 
     #[test]
-    fn carve_lists_the_photos() {
-        let dir = std::env::temp_dir().join("zf-carve-test");
-        std::fs::create_dir_all(&dir).unwrap();
+    fn carve_saves_and_lists_the_photos() {
+        let dir = recover::test_folder("main-carve");
         let file = dir.join("disk.img");
         let jpg = include_bytes!("../tests/data/plain.jpg");
         let png = include_bytes!("../tests/data/plain.png");
@@ -174,28 +193,62 @@ mod tests {
         disk.extend_from_slice(png);
         std::fs::write(&file, &disk).unwrap();
         let path = file.to_str().unwrap();
+        let out = dir.join("found");
+        let out = out.to_str().unwrap();
 
-        let lines = run(&["carve", path]).unwrap();
+        let lines = run(&["carve", path, "--out", out]).unwrap();
         assert_eq!(lines[0], format!("evidence: {path}"));
         assert_eq!(lines[1], format!("size:     {} bytes", disk.len()));
         let png_at = 512 + jpg.len() + 100;
+        let row = |n: &str, t: &str, o: String, s: String, f: String| {
+            format!("{n:>4}  {t:<4}  {o:>14}  {s:>12}  {f}")
+        };
         assert_eq!(
             lines[4..],
             [
-                format!(
-                    "{:>4}  {:<4}  {:>14}  {:>12}",
-                    "#", "type", "offset", "size"
+                row("#", "type", "offset".into(), "size".into(), "file".into()),
+                row(
+                    "1",
+                    "JPEG",
+                    "512".into(),
+                    jpg.len().to_string(),
+                    "001_512.jpg".into()
                 ),
-                format!("{:>4}  {:<4}  {:>14}  {:>12}", 1, "JPEG", 512, jpg.len()),
-                format!("{:>4}  {:<4}  {:>14}  {:>12}", 2, "PNG", png_at, png.len()),
+                row(
+                    "2",
+                    "PNG",
+                    png_at.to_string(),
+                    png.len().to_string(),
+                    format!("002_{png_at}.png")
+                ),
                 "found 2 photos".to_string(),
+                String::new(),
+                "evidence unchanged: same fingerprint before and after".to_string(),
+                format!("saved to: {out} (with report.csv and evidence.txt)"),
             ]
         );
+        assert_eq!(std::fs::read(dir.join("found/001_512.jpg")).unwrap(), jpg);
+
+        // --out can also come first.
+        let out2 = dir.join("again");
+        let out2 = out2.to_str().unwrap();
+        assert!(run(&["carve", "--out", out2, path]).is_ok());
 
         std::fs::write(&file, [0u8; 64]).unwrap();
+        let out3 = dir.join("none");
+        let lines = run(&["carve", path, "--out", out3.to_str().unwrap()]).unwrap();
+        assert_eq!(lines[4], "no photos found");
+    }
+
+    #[test]
+    fn carve_mistakes() {
         assert_eq!(
-            run(&["carve", path]).unwrap().last().unwrap(),
-            "no photos found"
+            run(&["carve", "disk.img", "--out"]).unwrap_err(),
+            "'--out' needs a folder name, like: --out recovered"
+        );
+        assert_eq!(
+            run(&["carve", "a.img", "b.img"]).unwrap_err(),
+            "use: zuno-forensics carve <evidence> (or add --out <folder>)"
         );
     }
 }

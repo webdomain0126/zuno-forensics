@@ -30,6 +30,14 @@ pub enum Kind {
 }
 
 impl Kind {
+    /// The usual file extension: `jpg` or `png`.
+    pub fn extension(self) -> &'static str {
+        match self {
+            Kind::Jpeg => "jpg",
+            Kind::Png => "png",
+        }
+    }
+
     /// How the kind is shown: `JPEG` or `PNG`.
     pub fn name(self) -> &'static str {
         match self {

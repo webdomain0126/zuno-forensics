@@ -3,7 +3,7 @@
 **Zuno Forensics** recovers deleted photos from disk images, and proves the evidence was not
 changed. Written in Rust by Tisa Akhter, as part of the [Zuno](https://github.com/webdomain0126/zuno-lang) family.
 
-> Status: **in progress.** Step 1 (the photo carver) finds photos; saving them comes next.
+> Status: **in progress.** Step 1 (the photo carver) finds and saves photos.
 
 ## The golden rule
 
@@ -19,7 +19,8 @@ changes, the code is completely different. The same code later proves the file w
 
 ```
 cargo run -- hash disk.img      # the fingerprint of a file
-cargo run -- carve disk.img     # find the photos inside a disk image
+cargo run -- carve disk.img     # find the photos and save them into 'recovered'
+cargo run -- carve disk.img --out case-42   # or into another new folder
 cargo run -- --help
 ```
 
@@ -37,18 +38,30 @@ evidence: disk.img
 size:     314612360 bytes
 sha256:   …
 
-   #  type          offset          size
-   1  JPEG        10485760          1001
-   2  PNG         20972543           211
+   #  type          offset          size  file
+   1  JPEG        10485760          1001  001_10485760.jpg
+   2  PNG         20972543           211  002_20972543.png
 found 2 photos
+
+evidence unchanged: same fingerprint before and after
+saved to: recovered (with report.csv and evidence.txt)
 ```
+
+The output folder (new or empty, so results never mix) gets:
+
+- each photo, named by its number and where it was found: `001_10485760.jpg`
+- `report.csv`: one row per photo with its SHA-256 fingerprint (opens in Excel)
+- `evidence.txt`: the evidence's name, size and fingerprint, whether it was unchanged after the
+  scan, the time (UTC) and the tool version
+
+Every saved photo is read back to check its fingerprint.
 
 ## Plan
 
 - [x] Project, `hash` command, read-only fingerprints
 - [x] Find JPEG (`FF D8 FF` … `FF D9`) and PNG (`89 50 4E 47` … `IEND`) inside a disk image,
   following each file's own structure, so a preview picture inside a photo doesn't cut it short
-- [ ] Save recovered files, each with its fingerprint, plus `report.csv`
+- [x] Save recovered files, each with its fingerprint, plus `report.csv` and `evidence.txt`
 - [ ] Tests with a small practice disk image
 - Later: a timeline of events, a forensics query language built on Zuno
 

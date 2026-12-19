@@ -18,9 +18,7 @@ pub struct Fingerprint {
     pub sha256: String,
 }
 
-/// The fingerprint of some bytes. (Only tests use it for now; the carver
-/// will use it for each recovered file.)
-#[cfg(test)]
+/// The fingerprint of some bytes.
 pub fn of_bytes(bytes: &[u8]) -> String {
     hex(&Sha256::digest(bytes))
 }
