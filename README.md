@@ -3,7 +3,7 @@
 **Zuno Forensics** recovers deleted photos from disk images, and proves the evidence was not
 changed. Written in Rust by Tisa Akhter, as part of the [Zuno](https://github.com/webdomain0126/zuno-lang) family.
 
-> Status: **in progress.** Step 1 (the photo carver) is being built.
+> Status: **in progress.** Step 1 (the photo carver) finds photos; saving them comes next.
 
 ## The golden rule
 
@@ -19,14 +19,35 @@ changes, the code is completely different. The same code later proves the file w
 
 ```
 cargo run -- hash disk.img      # the fingerprint of a file
-cargo run -- carve disk.img     # find and recover photos (coming in step 1)
+cargo run -- carve disk.img     # find the photos inside a disk image
 cargo run -- --help
+```
+
+## How carving works
+
+When a photo is deleted, the disk usually just forgets where it is; its bytes are often still
+there. The carver reads the disk image piece by piece and notes every place a start mark
+appears (`FF D8 FF` for JPEG, `89 50 4E 47 0D 0A 1A 0A` for PNG). At each place it follows the
+file's own structure (JPEG segments, PNG chunks) to find its real end. Broken or cut-off files
+are not reported.
+
+```
+$ zuno-forensics carve disk.img
+evidence: disk.img
+size:     314612360 bytes
+sha256:   …
+
+   #  type          offset          size
+   1  JPEG        10485760          1001
+   2  PNG         20972543           211
+found 2 photos
 ```
 
 ## Plan
 
 - [x] Project, `hash` command, read-only fingerprints
-- [ ] Find JPEG (`FF D8 FF` … `FF D9`) and PNG (`89 50 4E 47` … `IEND`) inside a disk image
+- [x] Find JPEG (`FF D8 FF` … `FF D9`) and PNG (`89 50 4E 47` … `IEND`) inside a disk image,
+  following each file's own structure, so a preview picture inside a photo doesn't cut it short
 - [ ] Save recovered files, each with its fingerprint, plus `report.csv`
 - [ ] Tests with a small practice disk image
 - Later: a timeline of events, a forensics query language built on Zuno
