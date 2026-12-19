@@ -1,3 +1,4 @@
 /target
 /recovered
 *.img
+!tests/data/*.img

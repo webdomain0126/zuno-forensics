@@ -9,6 +9,7 @@ authors = ["Tisa Akhter"]
 readme = "README.md"
 keywords = ["forensics", "file-carving", "recovery", "sha256", "dfir"]
 categories = ["command-line-utilities"]
+exclude = ["tests/data/practice-disk.img"]
 
 [dependencies]
 sha2 = "0.10"

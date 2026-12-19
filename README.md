@@ -3,7 +3,7 @@
 **Zuno Forensics** recovers deleted photos from disk images, and proves the evidence was not
 changed. Written in Rust by Tisa Akhter, as part of the [Zuno](https://github.com/webdomain0126/zuno-lang) family.
 
-> Status: **in progress.** Step 1 (the photo carver) finds and saves photos.
+> Status: **Step 1 done**: the photo carver finds and saves JPEG and PNG photos. More to come.
 
 ## The golden rule
 
@@ -58,12 +58,24 @@ Every saved photo is read back to check its fingerprint.
 
 ## Plan
 
+**Step 1: the photo carver**
+
+
 - [x] Project, `hash` command, read-only fingerprints
 - [x] Find JPEG (`FF D8 FF` … `FF D9`) and PNG (`89 50 4E 47` … `IEND`) inside a disk image,
   following each file's own structure, so a preview picture inside a photo doesn't cut it short
 - [x] Save recovered files, each with its fingerprint, plus `report.csv` and `evidence.txt`
-- [ ] Tests with a small practice disk image
-- Later: a timeline of events, a forensics query language built on Zuno
+- [x] Tests with a real practice disk: a tiny FAT disk where photos were deleted, and one was
+  overwritten by a new file (see [tests/data](tests/data/README.md))
+
+**Next steps** (v1.0 planned for December 2027, together with Zuno v1.0):
+
+| Step | What | When |
+|---|---|---|
+| 2 | More file types: PDF, ZIP (also Word/Excel/PowerPoint), GIF, then video and audio | Jan–Mar 2027 |
+| 3 | A timeline: when files were made, changed and deleted | Apr–Jun 2027 |
+| 4 | A query language in Zuno style: `find photos where size > 1MB` | Jul–Sep 2027 |
+| 5 | A Zuno library: forensics tools inside Zuno programs | Oct–Nov 2027 |
 
 Practice only on your own drives or on public practice images (like
 [Digital Corpora](https://digitalcorpora.org)).

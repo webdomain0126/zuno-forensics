@@ -28,3 +28,4 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test --locked
       - run: cargo run --locked -- --version
+      - run: cargo run --locked -- carve tests/data/practice-disk.img --out ci-recovered
