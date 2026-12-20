@@ -3,7 +3,8 @@
 **Zuno Forensics** recovers deleted photos from disk images, and proves the evidence was not
 changed. Written in Rust by Tisa Akhter, as part of the [Zuno](https://github.com/webdomain0126/zuno-lang) family.
 
-> Status: **Step 1 done**: the photo carver finds and saves JPEG and PNG photos. More to come.
+> Status: **v0.1.0**, the first release: the photo carver finds and saves JPEG and PNG photos.
+> See [CHANGELOG.md](CHANGELOG.md).
 
 ## The golden rule
 
@@ -15,14 +16,32 @@ fingerprint of the whole evidence file, so anyone can check later that it is the
 A SHA-256 fingerprint is a 64-character code made from every byte of a file. If even one byte
 changes, the code is completely different. The same code later proves the file was not changed.
 
+## Install
+
+**Download (no Rust needed):** open the [latest release](https://github.com/webdomain0126/zuno-forensics/releases/latest),
+download the file for your computer, and unzip it:
+
+| Computer | File |
+|---|---|
+| Windows | `zuno-forensics-…-x86_64-pc-windows-msvc.zip` |
+| Linux | `zuno-forensics-…-x86_64-unknown-linux-gnu.tar.gz` |
+| Mac (M1 and newer) | `zuno-forensics-…-aarch64-apple-darwin.tar.gz` |
+| Mac (Intel) | `zuno-forensics-…-x86_64-apple-darwin.tar.gz` |
+
+Each download includes `practice-disk.img`, a tiny disk where photos were deleted, to try it on.
+
+**With Rust:** `cargo install zuno-forensics`
+
 ## Use it
 
 ```
-cargo run -- hash disk.img      # the fingerprint of a file
-cargo run -- carve disk.img     # find the photos and save them into 'recovered'
-cargo run -- carve disk.img --out case-42   # or into another new folder
-cargo run -- --help
+zuno-forensics carve practice-disk.img          # find the photos and save them into 'recovered'
+zuno-forensics carve disk.img --out case-42     # or into another new folder
+zuno-forensics hash disk.img                    # the fingerprint of a file
+zuno-forensics --help
 ```
+
+(On Windows, write `zuno-forensics.exe`. From the source code, use `cargo run -- carve ...`.)
 
 ## How carving works
 
